@@ -1,0 +1,12 @@
+# Secrets and local data. Git keeps code only.
+.env
+data/
+*.apk
+*.keystore
+__pycache__/
+*.pyc
+*.log
+.venv/
+.gradle/
+build/
+local.properties
