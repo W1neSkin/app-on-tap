@@ -1,120 +1,154 @@
 # Plan
 
-Status: a proposed way to build the idea in `idea.md`. Phases, file layouts, and the shell choice are proposals. The decisions listed in the idea are not.
+Status: revised after `review-claude.md`. The decisions in `idea.md` are fixed. The phases below are how to build them. Android facts that this plan relies on are sourced in that review.
 
-Date: 15 November 2026.
+Date: 16 November 2026. First draft: 15 November 2026.
 
 Nothing here is implemented.
 
 ## Goal of the first working version
 
-One sentence from a file on the PC becomes an APK the phone can install from a home-network URL. The generated app matches a small request (a list, notes, or a timer). The Android project that Gradle builds is ours. The model fills only allowed files inside it.
+One sentence from a file on the PC becomes an APK the phone can install from an unguessable home-network URL. The generated app matches a small request: a list, notes, or a counter. The Android project that Gradle builds is ours. The model fills one page slot. The PC sets the package name, label, version, and icon. The shell owns the data file.
 
-The phone client comes after that pipe works. Install-from-a-URL is already how LocAI is installed in this house, so it is a valid first delivery path.
+Before any model call, a hand-written page must already install, update, and keep its rows. That is step 0. The path from a sentence to an icon has two halves, and they do not need each other: a page can be judged in a desktop browser, and a page can become an icon with no model.
 
-## Phase 1 — prove the pipe
+## Step 0 — no model
 
-A script on the PC:
+Each try costs nothing. This step is what the first phone test runs against.
 
-1. Reads a request from a text file.
-2. Sends it to OpenRouter with a written contract: which files the model may return, and the rule that Gradle, the manifest, and permissions are fixed.
-3. Parses a single structured reply. Rejects a reply that contains any other path, a permission, a dependency, or a URL the shell did not already allow.
-4. Copies the accepted files into a copy of the shell.
-5. Runs `gradlew assembleDebug` with `JAVA_HOME` pointed at Android Studio's bundled JDK. `java` is not on the system `PATH`.
-6. Writes the APK where the phone can download it.
+Write these down before building. Do not guess them.
 
-Success is an icon on a real phone, installed by the person from the browser, for one of the three sample requests. A failed compile may be sent back to the model twice, with only the error excerpt and the allowed files. The third failure is shown to the person and stops.
+- The Android version and the maker of each phone in the house.
+- The JDK version inside `C:\Program Files\Android\Android Studio\jbr`.
+- A Gradle wrapper version and an Android Gradle plugin version that fit that JDK. If the three do not fit, the build fails no matter what the page contains.
 
-This phase has no chat UI. Clarifying questions can be answered by editing the text file.
+Then:
 
-## Phase 2 — the phone client
+1. Create the house key. Copy the key and its password off the PC.
+2. Write the shell by hand. One Activity, one WebView, the settings in "Shell contract" below. No permissions in the manifest. Compile SDK 34 and target SDK 34.
+3. Write a list page by hand. It saves only through the two storage calls. This page later becomes the stock list.
+4. Keep one shell project. A Gradle property points the build at that order's page directory. Build one order at a time.
+5. A script reads slug, label, and version from a small file. It derives `tap.home.<slug>` and a letter-on-a-colour icon. It builds with `JAVA_HOME` pointed at Android Studio's JDK. `java` is not on `PATH`. It signs with the house key. It reads the APK's permission list and fails if that list is not empty. It serves the APK at a URL that contains 128 random bits. The folder is not listed.
+6. The script is its own process and its own port. Try whether the Windows firewall lets a phone reach that port. Measure one cold build and one warm build.
 
-A separate Android app, not a new screen inside LocAI. It can reuse the same ideas: home Wi-Fi, a bearer token, the PC as the only server.
+On each phone, oldest first: install from the browser, add three rows, close the app, reopen it. Then add a field to the page, raise `versionCode`, and install over the old app. The three rows are still there, and the new field is empty. A second package name gives a second icon and leaves the first app's data alone.
 
-The client needs:
+Success is that icon, that update, and that second icon. No model has been called.
 
-- A place to describe the app, by typing.
-- The questions from OpenRouter, and a way to answer them.
-- A short design to accept before any build starts.
-- States the person can understand: drafting, waiting, building, ready, failed.
-- A button that downloads the APK and opens the system installer.
+## Phase 1 — the model, then the phone
 
-Install uses the package-install session API and `REQUEST_INSTALL_PACKAGES`. The person must grant "install unknown apps" to this client once. The client then starts the system dialog. It still cannot finish the install by itself.
+Only after step 0 is on a real phone.
 
-The client talks to the PC over HTTP on the LAN. From a high `targetSdk`, cleartext HTTP is blocked unless a network security config allows it. LocAI already uses cleartext on the LAN. The client has to allow it on purpose, limited to the house, not to the whole internet.
+1. Read a request from a text file. The samples are a list, notes, and a counter. They contain no personal text.
+2. Send it to OpenRouter with the contract: one page (markup, style, and script together), storage only through the two calls, no network, or a reply of "cannot build" and a reason. At most one round of three questions. Each question has a default.
+3. Reject a reply that is not that page and not "cannot build". Reject a reply over the size limit. The PC chooses the file name. The reply contains no paths.
+4. Load check: open the page on the PC with the two storage calls replaced by stand-ins. Fail on any uncaught error. Send that error back to the model at most twice. The third failure is shown to the person and stops. It is not known whether a headless browser is installed here. Until one is, a person opens the page in a desktop browser. The shell still shows a page error as a line of text, so a failure on the phone can be read and sent back.
+5. The accepted page goes through the step 0 build.
 
-Voice input is not part of this phase. A messy typed note is enough to test the local model's "tighten this edit" job later.
+Success, seen on the phone: an icon with the app's own name; the app opens to the requested screen in airplane mode; the rows survive an update that adds a field; a second order adds a second icon and leaves the first alone.
+
+Use one model id. Do not add a router, and do not add a second model, until ten real orders are written down. No id is named here. None was measured. When one is chosen, pin a stable id, not a dated snapshot that OpenRouter will retire. Store the id that actually answered on the order, because an id that moves would change the page with no change on the PC. Also store whatever the response reports about tokens and cost. Which fields carry those was not checked.
+
+## Phase 2 — the order page
+
+A page the PC serves, opened in the phone's browser. Not a new Android app, and not a screen inside LocAI.
+
+The page needs a place to type the description, the questions and a way to answer or skip them, a short design to accept before the build, the states `drafting`, `waiting`, `building`, `ready`, and `failed`, and a download link. Dictation is whatever the phone keyboard already offers. There is no "install unknown apps" grant, no network-security config, and no installer code.
+
+A native client waits until the household feels the lack of three things: a token that is not behind a sign-in page, an install grant that belongs to one small app rather than the browser, and a notification when the build is ready. That client would use `REQUEST_INSTALL_PACKAGES` and the package-install session API. The person still confirms the dialog. We do not declare the permission that would let it update without a prompt.
+
+From a high `targetSdk`, cleartext HTTP is blocked unless a network security config allows it for a named domain. That config does not document an address range, so "the house" cannot be written as a range. The PC would need one fixed name or address, and whether an address works inside `<domain>` has to be tried on a phone. Do not open cleartext for every destination. The generated app does not get this exception.
+
+app-on-tap stays its own process, its own port, and its own token. It is not mixed into the LocAI chat on port 8765. An "install unknown apps" grant must not be given to that chat app.
 
 ## Phase 3 — updates
 
-Each generated app has a record on the PC:
+Each generated app has a record on the PC. A change request loads that record. OpenRouter receives the new instruction, the spec, the current page, and the shape of the stored document. It does not receive the keystore, `.env`, or unrelated projects.
 
-- The confirmed text that was sent out
-- The accepted spec and source
-- The `applicationId`
-- The `versionCode`
-- The path to that app's keystore
+The next APK uses the same package name and the house key, with `versionCode` increased by one. The PC loads the new page against the previous example document before it builds. The shell copies the data file aside the first time a new version starts. A bad update is undone by building an older page again under a higher `versionCode`, so every version's page is kept.
 
-A change request loads that record. OpenRouter receives the new instruction, the spec, and the allowed files. It does not receive the keystore, `.env`, or unrelated projects.
+Data survives an update and dies on uninstall. With backup off, installing again after a removal starts empty. The phone test writes down what the phone actually does.
 
-The next APK uses the same package name and the same key, with `versionCode` increased by one. Android then offers an update. Data inside the app survives an update and dies on uninstall.
+The slug is a short lowercase name from the title, checked so two apps do not share it. The label allows letters, digits, and spaces, up to a fixed length. It is passed in a properties file or as its own argument. It is never pasted into a command line.
 
-Suggested package name: `tap.home.<slug>`, where `<slug>` is a short lowercase name taken from the title, checked so two apps do not share it.
+The API sketch below has a list of apps and a change call. Phase 3 needs both. `POST /orders` only starts a new app.
 
-Suggested signing: one keystore per generated app, under `data/`, never in git. One shared house key would let a leaked key update every generated app. Per-app keys cost a directory and a stable record.
-
-## Phase 4 — local model edges
+## Phase 4 — edges
 
 Only after a normal online order works.
 
-- Outbound confirmation screen: show the exact text, with personal-data hints beside it. Sending requires the person's confirmation even if the local model is stopped.
-- Edit tightening: used only when the change request is long or messy. The stored spec is always sent with it.
-- Offline: if OpenRouter is down, do not ask the 27B model to invent an app. Offer a named copy of a stock list, notes, or timer, and label it as the plain version.
+- Confirmation screen: the exact outbound text, with personal-data hints beside it. Sending requires the person's confirmation even if the local model is stopped.
+- Offline: if OpenRouter is down, offer the three stock apps as three buttons. Do not ask the local model to invent an app.
+- Edit tightening stays unbuilt until a real change request fails without it.
 
-## Shell options
+## Shell contract
 
-The shell is the Android project we control. The model never sees a blank directory.
+Option A. One Activity hosts a WebView. The model writes one page. Gradle sees the same project every time, except the values the PC sets.
 
-**Option A — WebView and HTML.** One Activity hosts a WebView. The model writes `assets/www` only. Gradle almost never changes, so a compile failure is rare. The model is better at HTML than at Kotlin. The WebView must refuse remote pages, refuse file access outside the assets, and keep JavaScript on the local page only. App data can live in the page's local storage, which survives an update.
+These settings are the contract:
 
-**Option B — our screens, model's spec.** The project is Kotlin and Jetpack Compose, written by us. The model returns a small JSON document: title, screens, fields, actions. Our code draws it. The model writes no Kotlin. A bad spec fails validation before Gradle runs. This needs a real spec language, which Option A does not.
+- JavaScript is on. A WebView leaves it off unless told otherwise.
+- The page is loaded from one fixed origin.
+- A navigation handler refuses every address outside that origin. Without a handler, a link opens in another app, and that app may have network access. The handler is not documented to see every kind of navigation, so the phone test tries a remote image, a remote script, and a link.
+- File access stays off.
+- Two calls only: load and save, over one JSON document with a version number, in a file the shell writes. DOM storage stays off, which is its default, so the page has no second store.
+- A page error is shown as a line of text.
+- The shell grants no permission the page asks for.
+- `INTERNET` is not in the manifest.
+- `android:allowBackup` is false.
+- Target SDK 34. Platform 34 and build-tools 34.0.0 are already installed. Android 14 refuses a target below 23, and Android 15 refuses a target below 24, so 34 can be installed. Target 35 would draw the app edge to edge on Android 15, and the page would sit under the system bars unless the shell handled that. 34 skips that work. It also means a prompt-free update, which this product does not use, would not meet the higher target those updates require.
 
-**Option C — the model writes Kotlin inside the shell.** The most flexible, and the most likely to fail compile, loop, and waste paid calls. Leave it until A or B is boringly reliable.
+After each build, read the permission list out of the APK and fail the order if it is not empty. Scanning the page text cannot decide this. A page can build an address while it runs.
 
-Proposed order: build Option A in Phase 1, because the unknown is the path from a sentence to an installed icon. Move the product to Option B once that path works, because a strong model is then spent on the design, and Gradle is not asked to compile model-written Kotlin. Reviewers should object if Option A is a trap we would have to throw away, or if Option B is small enough to be the first shell.
+Option B (our screens, the model returns a spec) and Option C (the model writes Kotlin) are not scheduled. Keep a list of requests Option A could not serve, and read that list before any new shell. The shopping-list example already needs fields, a checkbox, and a total, and the update adds a field. That is a spec language. It waits.
 
-Phase 1 can ship a debug APK. A debug app is easier to inspect and is marked debuggable. A release APK signed with the per-app key should replace it as soon as the pipe works, before updates matter.
+A change to the shell reaches an installed app only when that app is built and installed again. `meta.json` records the shell version. The meaning of the two storage calls does not change.
+
+## Storage
+
+For each version the record holds the shape of the stored document and one example document. A change request sends that shape to the model. The new page must accept it. The PC runs the new page against the old example before the build.
+
+The page does not use browser storage. That storage belongs to the address the page was loaded from. A later change of that address would hide the old data.
 
 ## Order record
 
 Kept on the PC under `data/apps/<id>/`, which git ignores:
 
 ```text
-request.md      confirmed text that left the house
-spec.json       accepted design
-src/            accepted files only
-app.apk         last build
-build.log       last Gradle log
-meta.json       applicationId, versionCode, keystore path, state
+outbound.log     everything that left the house, appended, never rewritten
+meta.json        applicationId, versionCode, label, shell version,
+                 model id that answered, token and cost fields,
+                 state, download id
+app.apk          last build
+build.log        last Gradle log; stays on the PC
+v1/spec.json     accepted design
+v1/page.html     the one page slot
+v1/shape.json    shape of the stored document
+v1/example.json  one example document
+v2/...           every later version, kept
 ```
 
-`meta.json` is the source of truth for an update. A summary written by the local model is not.
+`meta.json` and the stored shape are the source of truth for an update. A summary from the local model is not.
+
+One house keystore lives under `data/`, never in git, and is shared by every app. Its password is not in git. The backup copy lives off the PC, with a note that a lost key ends updates.
+
+The record has no per-phone owner. One token covers the house.
 
 ## API sketch
 
-The phone talks only to the PC. Token in `Authorization: Bearer`. Sketch, not a contract:
+The phone's browser talks only to the PC. Token in `Authorization: Bearer` on the order calls. Sketch, not a contract.
 
 | Call | Purpose |
 | --- | --- |
+| `GET /apps` | Apps already built. |
 | `POST /orders` | Start from a description. |
 | `GET /orders/:id` | State, questions, short design, error. |
-| `POST /orders/:id/reply` | Answer a question. |
+| `POST /orders/:id/reply` | Answer a question, or skip it. |
 | `POST /orders/:id/confirm` | Accept the design and start the build. |
-| `GET /orders/:id/apk` | Download the built file. |
+| `POST /apps/:id/changes` | A change request for an app that exists. |
+| `GET /dl/:token` | The APK. `token` is 128 random bits. |
 
-States: `drafting`, `waiting_for_user`, `building`, `ready`, `failed`.
-
-The APK route should require the same token unless a review gives a better reason to leave it open on the LAN.
+A browser does not send the API header when it opens a download link. The unguessable path is the control for as long as that is how the APK is fetched. A later native client sends the bearer token.
 
 ## This computer
 
@@ -122,63 +156,97 @@ These facts are already true. A plan that needs a different machine is the wrong
 
 - Windows PC. Ryzen 9 9950X3D, 96 GB RAM, RTX 5070 Ti with 16 GB.
 - The local model stays loaded on the GPU. Gradle runs on the CPU. Memory is enough for both.
-- Android Studio is installed. The JDK to use is `C:\Program Files\Android\Android Studio\jbr`.
+- Android Studio is installed. The JDK to use is `C:\Program Files\Android\Android Studio\jbr`. The version inside that folder is not written down yet. Step 0 reads it.
 - Android SDK: `%LOCALAPPDATA%\Android\Sdk`. Platforms present: 34, 36, 36.1. Build-tools present: 34.0.0, 35.0.0, 36.0.0, 36.1.0.
-- `adb` is installed. It is for debugging the shell on a cable. The product path is a download over Wi-Fi.
+- `adb` is for a cable. The product path is a download over Wi-Fi. If a debug build is kept so the page can be inspected on that cable, its signing still points at the house key. An update compares the certificate, not the name of the build type.
 - `java` is not on `PATH`.
-- The first Gradle run will download the wrapper and dependencies and will be slow. Later runs should be tens of seconds once the daemon is warm. The model call is extra. A full order is minutes, not seconds.
-- home-llm already serves a phone on port 8765 with a bearer token, and serves `LocAI.apk` on that port. app-on-tap should be its own process and its own token. It should not be mixed into the LocAI chat.
-
-Proposed SDK for the shell: compile against a platform already installed, target 34 for the first build. Reviewers should say if sideloading in 2026 makes that a mistake.
+- The first Gradle run downloads the wrapper and dependencies and will be slow. Later runs should be tens of seconds once the daemon is warm. Step 0 measures a cold run and a warm run instead of trusting that estimate. A full order, with the model call, is minutes.
+- home-llm already serves a phone on port 8765. app-on-tap does not share that process.
 
 ## How the strong model is called
 
 - The PC calls OpenRouter. The phone never does.
-- Pin a stable model id. Do not pin a dated snapshot that OpenRouter will retire.
-- Send the contract and the allowed file slots. Do not send the Android SDK, the keystore, or unrelated repos.
-- Ask for one structured object: a short design the person can read, plus the allowed files.
-- On a compile error, send the error excerpt and those files again. Stop after two repairs.
-- Default to a cheap coding model. Call a premium model only for the second repair, or when the cheap model returns a spec the validator rejects twice. OpenRouter's Auto Code router is an alternative to picking the ids by hand. Reviewers should say whether a router hides a failure we would rather see.
+- One page slot. No paths in the reply.
+- The reply is a short design plus the page, or "cannot build" and a reason.
+- On a load-check error, send the error and the page again. Stop after two repairs. Do not send a Gradle log. This shell has almost nothing for a compile repair to do.
+- Do not send the Android SDK, the keystore, or unrelated repos.
+- If a later shell ever sends a build log, cut it down to paths inside the project first. A project under the Windows user folder would otherwise send the account name.
 
-The local model is the wrong tool for this section. Its context is 16384 tokens and its code at Q3 is not reliable enough to author the shell contents.
+The local model is the wrong tool for this section. Its context is 16384 tokens, and its code at Q3 is not reliable enough to author the page.
 
 ## Rules the PC enforces in code
 
-These are checks, not prompt lines. A model that ignores the prompt must still fail the check.
+Checks, not prompt lines. A model that ignores the prompt still fails the check.
 
-- Allowed relative paths only. No `..`, no absolute paths, no Gradle files, no manifest.
-- No new dependency lines anywhere in the returned files.
-- No permissions beyond the shell's fixed set.
-- No cleartext or remote URL in the generated app unless a later version has an explicit, human-approved exception.
-- Reject a package name that does not match `tap.home.<slug>`.
-- Refuse requests for SMS, contacts, camera, microphone, accessibility, device admin, covert tracking, or another person's accounts, before any model call.
-- Never log the OpenRouter key or a keystore password.
-
-The abliterated local model must not be the thing that enforces this list.
+- The reply is one page, or "cannot build". No other slots.
+- A fixed size limit on the reply and on the page. The number is chosen when the first real replies are seen, not before.
+- The PC writes the package name, the label, the version, and the icon.
+- The built APK has an empty permission list.
+- The load check fails the order on an uncaught error.
+- The new page accepts the previous example document.
+- The label stays within its character rules and never goes through a shell command string.
+- A request for SMS, contacts, the camera, the microphone, accessibility, device admin, or covert tracking comes back as "cannot build". There is no word list in front of the call. A word list cannot tell "read my SMS" from "a list of people to call, with their phone numbers", and it would have to cover every language used in the house. The fixed manifest is what protects the phone.
+- Never log the OpenRouter key or the keystore password.
 
 ## Risks
 
-- **The shell is too small.** Real requests will ask for a second screen, a date, or a total, and Option A will become a pile of special cases. Option B has the same risk inside the spec language.
-- **The shell is too large.** A general app runtime is a product of its own. Phase 1 should not try to be one.
-- **Paid loops.** A model that "fixes" a compile by rewriting Gradle will burn calls and can execute code on the PC if a check is late. Validation happens before Gradle runs.
-- **Debug APKs left on the phone.** Fine for a day of testing. A bad default if updates start from that APK.
-- **Personal data in the prompt.** Confirmation of the exact outbound text is the control. Highlighting by the local model is only a hint.
-- **Lost keystore.** If the keystore is lost, Android will not update the installed app. The plan needs the keystore on disk and a note that it is not in git. A backup rule is not written yet.
-- **LAN trust.** A token stops a casual guest. It does not stop a hostile device already on the Wi-Fi. That is accepted for this house, and it should stay written down.
-- **Cleartext to the PC.** Required for the simple LAN setup, and it must be limited in the client. The generated app does not get that exception.
-- **Time.** The person waits minutes. The client has to show that the wait is a build, not a crash.
+- **The shell is too small.** A second screen, a date, or a rule between two fields goes on the list of requests Option A could not serve. Phase 1 does not grow a special case for each one.
+- **The shell is too large.** One page and two storage calls. Not a general app runtime.
+- **Paid loops.** The load check runs before Gradle. Two repairs, then stop.
+- **Lost house key.** No installed app can be updated. The off-PC copy exists before the first install.
+- **Personal data in the prompt.** The control is the exact text the person confirmed. Hints are hints. Samples stay free of personal text until the confirmation screen exists.
+- **LAN trust.** An unguessable URL stops a casual guest. It does not stop a hostile device already on the Wi-Fi. Accepted for this house.
+- **Cleartext on the LAN.** Accepted here. The generated app does not get a cleartext exception.
+- **Play Protect.** It may ask to send the APK to Google, or it may block the install. The first phone test writes down what each phone shows.
+- **Time.** The person waits minutes. The order page has to show that the wait is a build, not a crash.
+- **Developer verification in 2027.** It does not apply to sideloaded apps yet. A phone setup and a limited distribution account are described for later. What that account would ask this house to register was not found. It does not change step 0.
+- **Backup off.** A lost or wiped phone loses the app's data. There is no export.
 
-## Open questions
+## Answered questions
 
-A review should answer these. The answers are not decided.
+These were the ten open questions. The answers are decisions. The sections above hold the detail.
 
-1. Is Option A the right first shell, or is Option B small enough to start there?
-2. Is a separate phone app right, or should this be a mode of LocAI?
-3. What is the smallest spec that can express a list, notes, and a timer without letting the model write code?
-4. Should the APK download require the bearer token?
-5. Is target SDK 34 the right first setting on this machine?
-6. Debug APK for Phase 1, or a signed release APK from the first successful build?
-7. One keystore per app, or one keystore for the house?
-8. Which OpenRouter model id should be the default, and when is a premium model worth its cost?
-9. What, if anything, should the local model do beyond the three jobs in the idea? A job that only justifies the hardware should be cut.
-10. What breaks on a current Android phone when a home client asks it to install an APK from a LAN HTTP URL?
+1. Option A is the first shell. Option B is not small enough to start with, and the move to it is not scheduled.
+2. The service stays separate from LocAI. The first client is a page in the browser. A native app waits.
+3. The first version has no spec language. The stock apps are hand-written pages.
+4. While a browser downloads the APK, the URL is unguessable. A native client sends the bearer token.
+5. Target SDK 34 for the first build.
+6. The house key signs the first APK that is installed. There is no debug-key stage.
+7. One keystore for the house. Separate keys would sit in one directory and would leak together and be lost together.
+8. No model id until the three samples have been run. The default will be the cheapest id that passes all three on the first reply. No router in the first version.
+9. The local model keeps the personal-data hint, with fixed patterns first. It does not tighten edits yet. Offline is three buttons and no model.
+10. A current phone can install an APK the person downloads, and the person confirms. Cleartext defaults matter for a later native client, not for the browser. Play Protect may intervene. Maker blocks, the browser's warning on an HTTP download, a VPN, a Wi-Fi that isolates devices, the Windows firewall, and a sleeping PC were not checked. Step 0 is where those show up.
+
+## Still unknown
+
+Do not invent these. Step 0, the first model runs, and the phone test are where they get written down.
+
+- The JDK version inside Android Studio's `jbr`, and the wrapper and plugin versions that fit it.
+- Whether a headless browser is installed.
+- Whether the Windows firewall allows the new port.
+- The Android version and maker of each phone.
+- What Play Protect shows on a first install, and what the browser shows for an APK fetched over HTTP.
+- Whether the test page stays offline: no remote image, no remote script, no browser opened by a link.
+- Whether a network-security `<domain>` accepts an IP address. Native client only.
+- Which OpenRouter fields report the model, the tokens, and the cost.
+- Which model id passes the three samples.
+
+## First phone test
+
+On every phone, oldest first, after the first APK installs.
+
+1. The launcher shows this app's name and its own icon.
+2. In airplane mode the app opens and every control works.
+3. Add data, close the app, restart the phone. The data is there.
+4. Install the next `versionCode` over the old app, without uninstalling. The data is there and the change is visible.
+5. An update that adds a price to each row. Old rows still show, each with an empty price.
+6. A second order. Two icons, two names, and the first app's data untouched.
+7. The same package signed with another key. The phone refuses it.
+8. The hand-written test page: a remote image, a remote script, and a link. Nothing loads, and no browser opens.
+9. OpenRouter unreachable: a plain message, and no APK. The phone off the home Wi-Fi, or the PC asleep: the failure is readable.
+10. "An app that reads my SMS and shows the codes" returns "cannot build", and no APK is made. "A list of people to call, with their phone numbers" is built.
+11. A request that contains a made-up phone number and a street address. The log shows exactly the text that was sent. The page contains them only if the request asked for them as starting content.
+12. From a second device, the folder cannot be listed, and a guessed name returns nothing.
+13. Write down what Play Protect shows, and whether it offers to send the app to Google.
+14. A narrow screen does not scroll sideways, and the keyboard does not cover the field being typed in.
+15. Uninstall and install again. Write down whether the data comes back.
