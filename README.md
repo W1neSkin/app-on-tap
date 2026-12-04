@@ -12,9 +12,9 @@ The order app is **App Builder**. Two tabs: the apps already made, and a new des
 
 List is a compact row. Cards put a larger piece of the first screen on top, with a gap between them. The time under the name is the last build. Anything not on the phone is marked and can be installed again from the copy the computer kept.
 
-<img src="docs/screenshots/list.jpg" width="200" alt="Apps as a list">
-<img src="docs/screenshots/cards.jpg" width="200" alt="Apps as cards">
-<img src="docs/screenshots/notepad.jpg" width="200" alt="A generated notepad">
+| List | Cards | A generated app |
+| --- | --- | --- |
+| <img src="docs/screenshots/list.jpg" width="180" alt="Apps as a list"> | <img src="docs/screenshots/cards.jpg" width="180" alt="Apps as cards"> | <img src="docs/screenshots/notepad.jpg" width="180" alt="A generated notepad"> |
 
 The notepad above is one the house ordered. The notes on its first screen are sample text from the model, not anyone's real list.
 
