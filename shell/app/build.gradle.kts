@@ -83,10 +83,16 @@ android {
         jvmTarget = "17"
     }
 
+    val wantsPhotos = order.getProperty("photos") == "1"
+
     sourceSets.getByName("main") {
         // The page directory is the asset root. Gradle does not copy the whole shell.
         assets.srcDir(pageDir)
         res.srcDir(rootProject.file("generated/res"))
+        // Gallery orders merge the photo permission. Other orders stay with none.
+        if (wantsPhotos) {
+            manifest.srcFile("src/main/AndroidManifest.photos.xml")
+        }
     }
 }
 

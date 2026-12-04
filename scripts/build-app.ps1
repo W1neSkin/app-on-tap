@@ -101,7 +101,15 @@ $versionCode = 0
 if (-not [int]::TryParse($versionText, [ref]$versionCode) -or $versionCode -lt 1) { Fail "versionCode must be an integer of 1 or more." }
 
 $pageDir = Join-Path $Root "pages\$slug"
-if (-not (Test-Path (Join-Path $pageDir "page.html"))) { Fail "Missing $pageDir\page.html" }
+$pageFile = Join-Path $pageDir "page.html"
+if (-not (Test-Path $pageFile)) { Fail "Missing $pageDir\page.html" }
+# The page asked for the gallery. Turn photo access on. Nobody has to mark the order by hand.
+$pageText = [IO.File]::ReadAllText($pageFile)
+if ($pageText -match 'Tap\.photos\s*\(' -or $pageText -match 'Tap\.photo\s*\(') {
+    $order["photos"] = "1"
+    $utf8mark = New-Object System.Text.UTF8Encoding $false
+    [IO.File]::WriteAllText((Join-Path $pageDir "photos.txt"), "1", $utf8mark)
+}
 
 $password = Ensure-HouseKey
 $env:HOUSE_KEY_PASSWORD = $password
@@ -115,6 +123,7 @@ $orderLines = @(
     "versionCode=$versionCode"
     "pageDir=$pageForGradle"
 )
+if ($order["photos"] -eq "1") { $orderLines += "photos=1" }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [System.IO.File]::WriteAllLines((Join-Path $Shell "order.properties"), $orderLines, $utf8)
 
@@ -150,8 +159,21 @@ if (-not (Test-Path $apk)) { Fail "Gradle did not write the release APK." }
 $badging = & (Join-Path $BuildTools "aapt2.exe") dump badging $apk
 if ($LASTEXITCODE -ne 0) { Fail "aapt2 could not read the APK." }
 $permissionLines = @($badging | Where-Object { $_ -match '^uses-permission' })
-if ($permissionLines.Count -ne 0) {
-    Fail ("APK permission list is not empty: " + ($permissionLines -join "; "))
+# A gallery order may read pictures. Anything else is still refused.
+$photoPermissions = @(
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+    "android.permission.READ_EXTERNAL_STORAGE"
+)
+$unexpected = @()
+foreach ($line in $permissionLines) {
+    $name = ""
+    if ($line -match "name='([^']+)'") { $name = $Matches[1] }
+    $allowed = $order["photos"] -eq "1" -and ($photoPermissions -contains $name)
+    if (-not $allowed) { $unexpected += $line }
+}
+if ($unexpected.Count -ne 0) {
+    Fail ("APK permission list is not allowed: " + ($unexpected -join "; "))
 }
 $packageLine = @($badging | Where-Object { $_ -match '^package:' } | Select-Object -First 1)
 if ($packageLine -notmatch [regex]::Escape("name='$appId'")) { Fail "APK package is not $appId. $packageLine" }

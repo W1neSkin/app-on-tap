@@ -11,8 +11,11 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.content.Intent
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
@@ -30,6 +33,7 @@ class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var errorLine: TextView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +81,8 @@ class MainActivity : Activity() {
             // Default is already off. Set it so a later edit cannot miss it.
             domStorageEnabled = false
             allowFileAccess = false
-            allowContentAccess = false
+            // A file the person picked comes back as content://. That is not broad storage access.
+            allowContentAccess = true
             @Suppress("DEPRECATION")
             allowFileAccessFromFileURLs = false
             @Suppress("DEPRECATION")
@@ -89,8 +94,38 @@ class MainActivity : Activity() {
         }
         WebView.setWebContentsDebuggingEnabled(false)
 
-        web.addJavascriptInterface(StoreBridge(store), "Tap")
+        val photos = if (wantsPhotos()) Photos(this) else null
+        if (photos != null && !photos.granted()) {
+            requestPhotoPermission()
+        }
+        web.addJavascriptInterface(StoreBridge(store, photos, this), "Tap")
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
+                // Any page with a file input gets the system picker. No per-app setup.
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                val intent = try {
+                    params?.createIntent()
+                } catch (_: Exception) {
+                    null
+                } ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                return try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, FILE_REQUEST)
+                    true
+                } catch (_: Exception) {
+                    fileCallback = null
+                    false
+                }
+            }
+
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
                     !message.message().contains("favicon", ignoreCase = true)
@@ -111,6 +146,9 @@ class MainActivity : Activity() {
             ): WebResourceResponse? {
                 // Subresources and some navigations land here. Anything off our
                 // origin becomes an empty 404, including a remote image or script.
+                if (request.url.scheme == "content") {
+                    return null
+                }
                 if (!isOurOrigin(request.url)) {
                     return denied()
                 }
@@ -128,6 +166,50 @@ class MainActivity : Activity() {
         }
 
         web.loadUrl("https://$ORIGIN_HOST/assets/page.html")
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FILE_REQUEST) return
+        val callback = fileCallback
+        fileCallback = null
+        callback?.onReceiveValue(FileChooserParams.parseResult(resultCode, data))
+    }
+
+    /** photos.txt in the page folder means this app is allowed to read pictures. */
+    private fun wantsPhotos(): Boolean {
+        return try {
+            assets.open("photos.txt").close()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun requestPhotoPermission() {
+        val names = if (Build.VERSION.SDK_INT >= 34) {
+            arrayOf(
+                android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            )
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        requestPermissions(names, PHOTO_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PHOTO_REQUEST && this::web.isInitialized) {
+            web.reload()
+        }
     }
 
     override fun onDestroy() {
@@ -172,5 +254,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val ORIGIN_HOST = "appassets.androidplatform.net"
+        const val PHOTO_REQUEST = 7
+        const val FILE_REQUEST = 8
     }
 }

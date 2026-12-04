@@ -346,7 +346,7 @@ class DesignDeck(context: Context) : LinearLayout(context) {
     }
 
     private fun withTap(page: String): String {
-        val stub = "<script>window.Tap=window.Tap||{load:function(){return '';},save:function(){}};</script>"
+        val stub = "<script>window.Tap=window.Tap||{load:function(){return '';},save:function(){},photos:function(){return '[]';},photo:function(){return '';},share:function(){},copy:function(){}};</script>"
         val head = page.indexOf("<head>", ignoreCase = true)
         if (head < 0) return stub + page
         val at = head + "<head>".length

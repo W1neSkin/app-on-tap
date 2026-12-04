@@ -245,7 +245,7 @@ function Get-OpenOrderJson {
         $id = $dir.Name
         if ($id -notmatch '^[0-9a-f]{8}$') { continue }
         # The phone was closed or updated while the computer is still working.
-        if ([string]$state.state -eq "designing" -or [string]$state.state -eq "building") {
+        if ([string]$state.state -eq "designing" -or [string]$state.state -eq "building" -or [string]$state.state -eq "fixing") {
             return "{`"id`":`"$id`",`"state`":`"$([string]$state.state)`"}"
         }
         # A failed build still has the looks. The phone explains it and lets the person try again.
@@ -332,9 +332,9 @@ while ($true) {
             [IO.File]::WriteAllText((Join-Path $dir "label.txt"), $kept, $Utf8)
             $keptSafe = $kept.Replace('\', '\\').Replace('"', '\"')
             [IO.File]::WriteAllText((Join-Path $dir "names.json"), "[`"$keptSafe`"]", $Utf8)
-            [IO.File]::WriteAllText((Join-Path $dir "state.json"), '{"state":"designing","error":"","slug":""}', $Utf8)
-            Start-Worker $id "more"
-            Send-Json $stream 200 "OK" ("{`"id`":`"$id`",`"state`":`"designing`"}")
+            [IO.File]::WriteAllText((Join-Path $dir "state.json"), '{"state":"fixing","error":"","slug":""}', $Utf8)
+            Start-Worker $id "fix"
+            Send-Json $stream 200 "OK" ("{`"id`":`"$id`",`"state`":`"fixing`"}")
         } elseif ($req.method -eq "GET" -and $path -eq "/orders/open") {
             Send-Json $stream 200 "OK" (Get-OpenOrderJson)
         } elseif ($req.method -eq "POST" -and $path -eq "/orders") {

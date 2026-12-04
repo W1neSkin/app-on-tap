@@ -1,5 +1,5 @@
 ﻿# Turns one description into three page variants, or builds the chosen one.
-# Usage: powershell -File scripts\run-order.ps1 -Id <id> -Mode designs|more|build
+# Usage: powershell -File scripts\run-order.ps1 -Id <id> -Mode designs|more|fix|build
 #        powershell -File scripts\run-order.ps1 -Id <id> -Mode designs -Fixture C:\path\reply.txt
 # -Fixture is a local file standing in for the model. The server never passes it.
 # If it is set and the file is missing, the run fails. It does not call OpenRouter.
@@ -198,6 +198,17 @@ function Read-LauncherName([string]$OrderDir) {
     return $text
 }
 
+function Get-TapLine {
+    # One list. If a page calls one of these, the build turns that ability on.
+    # A new ability is added here once, then every later app can use it.
+    @(
+        "Storage is only Tap.load() and Tap.save(json)."
+        "Pictures already on the phone: Tap.photos() returns JSON [{id,name}], Tap.photo(id) returns a small data URL. Use them for a gallery. Do not invent pictures. The build sees the call and asks for photo access."
+        "A file input lets the person pick a file. The phone opens the picker. Do not request permission yourself."
+        "Tap.share(text) opens the share sheet. Tap.copy(text) copies text."
+    ) -join " "
+}
+
 function Get-ScreenLine($phone) {
     # Prefer the CSS size the phone computed. Fall back to hardware px divided by density.
     $cssW = 0
@@ -226,7 +237,7 @@ try {
         "Do not offer a catalog of other app kinds."
         "Each design is one HTML document with its own style and script."
         "The three designs must look different. Sample content must be visible without calling Tap first."
-        "The HTML must still contain the exact calls Tap.load and Tap.save."
+        (Get-TapLine)
         "No remote images, scripts, or links. No localStorage."
         (Get-ScreenLine $phone)
         "Use the language of the request for the screen and for the launcher names."
@@ -246,7 +257,36 @@ try {
         $again = $contract + "`n`nThe person picked this design. Make 3 variations of THIS layout, not a new kind of app:`n" + $chosen
         if ($note) { $again += "`n`nThe person also asked to change it: $note" }
         Save-Designs (Convert-ModelJson (Get-ModelReply $again)) $phone.width
-    } elseif ($Mode -eq "build") {
+    } elseif ($Mode -eq "fix") {
+        # The app already has a design. One corrected page, then the same build. Not three new looks.
+        Write-State "fixing" "" ""
+        $chosen = Read-Utf8Text (Join-Path $Dir "chosen-page.html")
+        $note = ""
+        $notePath = Join-Path $Dir "note.txt"
+        if (Test-Path -LiteralPath $notePath) { $note = (Read-Utf8Text $notePath).Trim() }
+        $fix = @(
+            "Return JSON only. No markdown."
+            "This app is already built. Keep the same layout, colors, and type."
+            "Do not draw a new design. Change only what the person asked."
+            "One HTML document. Sample content must be visible without calling Tap first."
+            (Get-TapLine)
+            "No remote images, scripts, or links. No localStorage."
+            (Get-ScreenLine $phone)
+            'Shape: {"page":"<!DOCTYPE html>..."}'
+            "Current page:"
+            $chosen
+            "The person asked to change it: $note"
+        ) -join "`n"
+        $fixed = Convert-ModelJson (Get-ModelReply $fix)
+        $page = [string]$fixed.page
+        if (-not $page -and $fixed.designs) { $page = [string]@($fixed.designs)[0].page }
+        if (-not (Test-Page $page $phone.width)) { throw "the fix could not be used" }
+        $piece = (@{ name = "Current"; page = $page } | ConvertTo-Json -Depth 4 -Compress)
+        Write-Utf8Text (Join-Path $Dir "designs.json") ("[" + $piece + "]")
+        Write-Utf8Text (Join-Path $Dir "chosen.txt") "0"
+        $Mode = "build"
+    }
+    if ($Mode -eq "build") {
         Write-State "building" "" ""
         $index = [int](Read-Utf8Text (Join-Path $Dir "chosen.txt")).Trim()
         $designs = Read-Utf8Text (Join-Path $Dir "designs.json") | ConvertFrom-Json
@@ -301,7 +341,7 @@ try {
             throw $why
         }
         Write-State "ready" "" $slug
-    } else {
+    } elseif ($Mode -ne "designs" -and $Mode -ne "more" -and $Mode -ne "fix") {
         throw "unknown mode"
     }
 } catch {

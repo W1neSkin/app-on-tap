@@ -1,6 +1,8 @@
 package tap.home.order
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -13,8 +15,10 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.webkit.WebView
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -182,8 +186,8 @@ class MainActivity : Activity() {
         if (revise != null && (deck == null || designsScroll.visibility != View.VISIBLE)) {
             revisingSlug = null
             input.setText("")
-            awaitingLooks = true
-            showWaiting(waitCaption(false), false)
+            awaitingLooks = false
+            showWaiting("Fixing the app", true)
             val body = JSONObject()
                 .put("note", text)
                 .put("phone", PhoneFacts.json(resources.displayMetrics))
@@ -244,7 +248,7 @@ class MainActivity : Activity() {
                         val state = json.optString("state")
                         // More is designing, then choosing. Build is building, then ready.
                         // A choosing read before that change is still the old set.
-                        if (state == "designing" || state == "building") hold = false
+                        if (state == "designing" || state == "building" || state == "fixing") hold = false
                         val freshLooks = state == "choosing" && (!hold || awaitingLooks)
                         if (freshLooks) {
                             hold = false
@@ -267,9 +271,13 @@ class MainActivity : Activity() {
                             runOnUiThread { showProblem(text, pages, appLabel) }
                             return@thread
                         }
-                        if (state == "designing" || state == "building") {
-                            val buildingNow = state == "building"
-                            runOnUiThread { setWaitCaption(waitCaption(buildingNow), buildingNow) }
+                        if (state == "designing" || state == "building" || state == "fixing") {
+                            val caption = when (state) {
+                                "fixing" -> "Fixing the app"
+                                "building" -> "Building the app"
+                                else -> "Making three new looks"
+                            }
+                            runOnUiThread { setWaitCaption(caption, state != "designing") }
                         }
                     } catch (_: Exception) {
                     }
@@ -290,13 +298,15 @@ class MainActivity : Activity() {
                 val openState = json.optString("state")
                 // A rebuild of this app must not drop the person back to an empty field
                 // while the computer is still drawing or assembling.
-                if (openState == "designing" || openState == "building") {
+                if (openState == "designing" || openState == "building" || openState == "fixing") {
                     orderId = json.optString("id")
-                    val building = openState == "building"
-                    awaitingLooks = !building
+                    val fixing = openState == "fixing"
+                    val building = openState == "building" || fixing
+                    awaitingLooks = openState == "designing"
+                    val caption = if (fixing) "Fixing the app" else waitCaption(openState == "building")
                     runOnUiThread {
                         if (orderPage.visibility == View.VISIBLE) {
-                            showWaiting(waitCaption(building), building)
+                            showWaiting(caption, building)
                             poll()
                         }
                     }
@@ -589,6 +599,36 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Sends the APK through the system share sheet. The file comes from the computer. */
+    private fun shareApp(slug: String, label: String) {
+        thread {
+            try {
+                val safe = label.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { slug }
+                val dir = File(cacheDir, "share").apply { mkdirs() }
+                val file = File(dir, "$safe.apk")
+                OrderClient.download("/apps/$slug/apk", file)
+                runOnUiThread {
+                    val uri = FileProvider.getUriForFile(this, "tap.home.order.files", file)
+                    val send = Intent(Intent.ACTION_SEND)
+                    send.type = "application/vnd.android.package-archive"
+                    send.putExtra(Intent.EXTRA_STREAM, uri)
+                    send.putExtra(Intent.EXTRA_SUBJECT, label)
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData = ClipData.newRawUri(label, uri)
+                    startActivity(Intent.createChooser(send, label))
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    android.widget.Toast.makeText(
+                        this,
+                        error.message ?: "Cannot reach the computer",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
     private fun beginContinue(slug: String, label: String) {
         revisingSlug = slug
         appsPage.visibility = View.GONE
@@ -599,6 +639,53 @@ class MainActivity : Activity() {
         status.visibility = View.VISIBLE
         status.text = label
         composer.isEnabled = true
+        showCurrentPage(slug)
+    }
+
+    /** The app as it is now, so the remark is written against the real screen. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showCurrentPage(slug: String) {
+        val web = WebView(this)
+        web.setBackgroundColor(0xFF121316.toInt())
+        web.settings.javaScriptEnabled = true
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = false
+        web.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.MATCH_PARENT
+        )
+        designs.layoutParams.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        designs.addView(web)
+        designsScroll.visibility = View.VISIBLE
+        spacer.visibility = View.GONE
+        thread {
+            val html = try {
+                OrderClient.get("/apps/$slug/page")
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (revisingSlug != slug) return@runOnUiThread
+                if (html.isNullOrBlank()) {
+                    status.text = "Cannot reach the computer"
+                    return@runOnUiThread
+                }
+                val stub = "<script>window.Tap=window.Tap||{load:function(){return '';},save:function(){},photos:function(){return '[]';},photo:function(){return '';},share:function(){},copy:function(){}};</script>"
+                val page = if (html.contains("<head>", ignoreCase = true)) {
+                    val at = html.indexOf("<head>", ignoreCase = true) + "<head>".length
+                    html.substring(0, at) + stub + html.substring(at)
+                } else {
+                    stub + html
+                }
+                web.loadDataWithBaseURL(
+                    "https://appassets.androidplatform.net/",
+                    page,
+                    "text/html",
+                    "utf-8",
+                    null
+                )
+            }
+        }
     }
 
     private fun loadApps() {
@@ -628,6 +715,7 @@ class MainActivity : Activity() {
             onOpen = { startActivity(it) },
             onInstall = { installFrom("/apps/$it/apk") },
             onContinue = { slug, label -> beginContinue(slug, label) },
+            onShare = { slug, label -> shareApp(slug, label) },
             onDelete = { slug ->
                 thread {
                     try {

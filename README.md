@@ -2,7 +2,7 @@
 
 A household that can order a small Android app the way you order a coffee.
 
-You describe it on your own phone. The computer in the house asks a model for three looks of *that* app, you pick one, and a signed app appears on the launcher. It does not go to a store. It does not phone home. The notes you type into it stay on the phone.
+You describe it on your own phone. The computer in the house asks a model for three looks of *that* app, you pick one, and a signed app appears on the launcher. It does not go to a store. The notes you type into it stay on the phone.
 
 "On tap" means the app is made when you ask. A tap is also what you do next.
 
@@ -10,31 +10,35 @@ You describe it on your own phone. The computer in the house asks a model for th
 
 The order app is **App Builder**. Two tabs: the apps already made, and a new description.
 
-The list is a row. Cards put a larger piece of the first screen on top. Anything not installed is marked, and can be put back from the copy the computer kept.
+List is a compact row. Cards put a larger piece of the first screen on top, with a gap between them. The time under the name is the last build. Anything not on the phone is marked and can be installed again from the copy the computer kept.
 
-![Apps as a list](docs/screenshots/list.png)
+<img src="docs/screenshots/list.jpg" width="200" alt="Apps as a list">
+<img src="docs/screenshots/cards.jpg" width="200" alt="Apps as cards">
+<img src="docs/screenshots/notepad.jpg" width="200" alt="A generated notepad">
 
-![Apps as cards](docs/screenshots/cards.png)
-
-A generated app is its own icon. This one is a dark notepad the house ordered. The three notes on the first screen are sample text from the model, not anyone's real list.
-
-![A generated notepad](docs/screenshots/notepad.png)
+The notepad above is one the house ordered. The notes on its first screen are sample text from the model, not anyone's real list.
 
 ## One order
 
 1. On the phone, on the home Wi-Fi, you describe the app. The phone adds its own facts: maker, model, Android version, and the screen size in CSS pixels. You do not type those.
 2. The computer calls [OpenRouter](https://openrouter.ai) once. The model is Claude Sonnet. It returns three HTML pages for that request, plus short launcher names in the language you used.
-3. You swipe between the looks, inside a phone frame. A heart marks the one you like. The field under it is "What should change?" — another round of three looks, still of this app. The name and the icon color can be changed before the build.
+3. You swipe between the looks, inside a phone frame. A heart marks the one you like. The field under it is "What should change?" and asks for three more looks of this same app. The name and the icon color can be changed before the build.
 4. Build does not call the model. The computer checks the page, signs an APK with the house key, and the phone opens the system install dialog.
-5. Later you can keep working on that same app. Continue sends a change, you pick a new look, and the next build keeps the package name and raises the version. Delete removes the computer's copy. The icon already on the phone stays until you remove it there.
+5. Later, Continue opens that app's current screen. You write what is wrong. The computer changes that one design and builds an update of the same package. It does not draw three new looks. Delete removes the computer's copy. Share sends the APK through the phone's share sheet.
 
-While the computer is drawing looks, one screen becomes three. While it is building, an arrow drops into the phone. If the build fails, that picture stops and the looks come back with a sentence, not a raw log.
+While looks are being drawn, one screen becomes three. While an existing app is being fixed, an arrow drops into the phone and the line says "Fixing the app". A failed build stops that picture and says what happened in one sentence.
 
-## What a generated app is
+## What the page can use
 
-One WebView. One page. One JSON file, through `Tap.load` and `Tap.save`. No permissions. No network. The page cannot open a link or load a remote image. The shell refuses anything that is not its own origin.
+One WebView. One page. One JSON file, through `Tap.load` and `Tap.save`. The page cannot open a link or load a remote image.
 
-The model does not touch Gradle, the manifest, or the package name. A page that uses the hardware pixel width as a CSS width is rejected: on this phone that mistake makes the whole screen look huge and cropped.
+If the page calls a phone ability, the build turns that ability on. Nobody marks the order by hand.
+
+- `Tap.photos()` and `Tap.photo(id)` read pictures already on the phone. The first open asks for permission.
+- A file input opens the system picker.
+- `Tap.share(text)` and `Tap.copy(text)` share or copy text inside the app. Sharing the APK itself is the Share button in App Builder, not these calls.
+
+The model does not touch Gradle, the manifest, or the package name. A page that uses the hardware pixel width as a CSS width is rejected.
 
 ## The two machines
 
@@ -57,15 +61,9 @@ powershell -File scripts\build-order-app.ps1
 
 The server listens on `0.0.0.0:8770`. One order at a time. The order app is `tap.home.order`. A generated app is `tap.home.<slug>`.
 
-A single page, with no model call:
-
-```
-powershell -File scripts\build-app.ps1 -OrderFile orders\list.properties
-```
-
 ## Not this
 
-A public app store, accounts, payments, cameras, contacts, SMS, or a page that picks its own permissions. The first apps do not post notifications. Data typed into a generated app is not sent to the computer or to the model.
+A public app store, accounts, payments, contacts, or SMS. Data typed into a generated app is not sent to the computer or to the model.
 
 ## Earlier notes
 

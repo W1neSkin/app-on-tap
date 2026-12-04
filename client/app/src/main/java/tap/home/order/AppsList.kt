@@ -28,7 +28,8 @@ object AppsList {
         onOpen: (android.content.Intent) -> Unit,
         onInstall: (String) -> Unit,
         onContinue: (String, String) -> Unit,
-        onDelete: (String) -> Unit
+        onDelete: (String) -> Unit,
+        onShare: (String, String) -> Unit
     ) {
         parent.removeAllViews()
         val density = activity.resources.displayMetrics.density
@@ -114,6 +115,9 @@ object AppsList {
             val actions = LinearLayout(activity)
             actions.orientation = LinearLayout.HORIZONTAL
             actions.gravity = Gravity.CENTER_VERTICAL
+            actions.addView(smallButton(activity, R.drawable.ic_share, "Share") {
+                onShare(slug, label)
+            })
             actions.addView(smallButton(activity, R.drawable.ic_more, "Continue") {
                 onContinue(slug, label)
             })
@@ -162,7 +166,16 @@ object AppsList {
                 plate.addView(column)
                 plate.addView(actions)
             }
-            if (onPhone && launch != null) plate.setOnClickListener { onOpen(launch) }
+            // The preview used to swallow the tap, so the row never opened the app.
+            if (onPhone && launch != null) {
+                val open = { onOpen(launch) }
+                plate.setOnClickListener { open() }
+                preview.setOnClickListener { open() }
+                thumb.setOnTouchListener { _, event ->
+                    if (event.action == android.view.MotionEvent.ACTION_UP) open()
+                    true
+                }
+            }
             parent.addView(plate)
         }
     }
@@ -211,7 +224,7 @@ private class PageThumb(context: android.content.Context) : WebView(context) {
     }
 
     fun show(html: String) {
-        val stub = "<script>window.Tap=window.Tap||{load:function(){return '';},save:function(){}};</script>"
+        val stub = "<script>window.Tap=window.Tap||{load:function(){return '';},save:function(){},photos:function(){return '[]';},photo:function(){return '';},share:function(){},copy:function(){}};</script>"
         val page = if (html.contains("<head>", ignoreCase = true)) {
             val at = html.indexOf("<head>", ignoreCase = true) + "<head>".length
             html.substring(0, at) + stub + html.substring(at)

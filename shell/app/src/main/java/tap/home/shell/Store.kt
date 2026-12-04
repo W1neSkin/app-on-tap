@@ -1,5 +1,9 @@
 package tap.home.shell
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -69,7 +73,11 @@ class Store(private val dir: File, private val versionCode: Int) {
  * The page calls Tap.load and Tap.save. Some pages also pass a name
  * before the document. Extra names are ignored. There is still one file.
  */
-class StoreBridge(private val store: Store) {
+class StoreBridge(
+    private val store: Store,
+    private val photos: Photos?,
+    private val activity: Activity
+) {
 
     @android.webkit.JavascriptInterface
     fun load(): String = store.load()
@@ -85,5 +93,31 @@ class StoreBridge(private val store: Store) {
     @android.webkit.JavascriptInterface
     fun save(name: String, json: String) {
         store.save(json)
+    }
+
+    /** Picture ids already on the phone. Empty when this app does not read the gallery. */
+    @android.webkit.JavascriptInterface
+    fun photos(): String = photos?.listJson() ?: "[]"
+
+    /** One small JPEG for that id, as a data URL the page can put in an img tag. */
+    @android.webkit.JavascriptInterface
+    fun photo(id: String): String = photos?.thumb(id) ?: ""
+
+    /** The system share sheet. No extra permission. */
+    @android.webkit.JavascriptInterface
+    fun share(text: String) {
+        val send = Intent(Intent.ACTION_SEND)
+        send.type = "text/plain"
+        send.putExtra(Intent.EXTRA_TEXT, text)
+        val chooser = Intent.createChooser(send, null)
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        activity.startActivity(chooser)
+    }
+
+    /** Copy text. No extra permission. */
+    @android.webkit.JavascriptInterface
+    fun copy(text: String) {
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("app", text))
     }
 }
