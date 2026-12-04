@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notepad</title>
+<style>
+  /* CSS pixels for this phone are about 411 wide, not the 1440 hardware pixels. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #121316; color: #f2f2f2; font: 16px/1.4 system-ui, sans-serif; }
+  header { padding: 20px 16px 8px; font-size: 22px; }
+  #count { color: #9aa0a6; font-size: 14px; margin-left: 8px; }
+  #list { padding: 8px 16px 88px; }
+  .note { background: #1c1e22; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .note h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+  .note p { margin: 0; color: #c4c7cc; white-space: pre-wrap; }
+  .note time { display: block; margin-top: 8px; color: #9aa0a6; font-size: 13px; }
+  .note button { margin-top: 8px; background: transparent; color: #ff8a80; border: 1px solid #5c3a3a; border-radius: 8px; padding: 6px 12px; font-size: 14px; }
+  .add { position: fixed; right: 16px; bottom: 16px; width: 56px; height: 56px; border: 0; border-radius: 50%; background: #2f6bff; color: #fff; font-size: 32px; line-height: 56px; }
+  .sheet { position: fixed; inset: 0; background: #121316; padding: 20px 16px; display: none; }
+  .sheet.on { display: block; }
+  .sheet h2 { margin: 0 0 12px; font-size: 18px; }
+  .sheet input, .sheet textarea { width: 100%; background: #1c1e22; color: #f2f2f2; border: 0; border-radius: 10px; padding: 12px; font: inherit; margin-bottom: 10px; }
+  .sheet textarea { min-height: 160px; resize: vertical; }
+  .row { display: flex; gap: 10px; }
+  .row button { flex: 1; padding: 12px; border: 0; border-radius: 10px; font-size: 16px; }
+  .save { background: #2f6bff; color: #fff; }
+  .cancel { background: #2a2d33; color: #f2f2f2; }
+</style>
+</head>
+<body>
+<header>Notepad <span id="count">3 notes</span></header>
+<div id="list">
+  <article class="note">
+    <h2>Project Ideas</h2>
+    <p>Research UI trends for mobile apps.
+Explore new animation libraries.</p>
+    <time>04.12.2026</time>
+  </article>
+  <article class="note">
+    <h2>Shopping List</h2>
+    <p>Milk
+Eggs
+Bread
+Coffee beans</p>
+    <time>04.12.2026</time>
+  </article>
+  <article class="note">
+    <h2>Meeting Notes</h2>
+    <p>Discuss Q4 roadmap.
+Assign task owners.
+Set next review date.</p>
+    <time>04.12.2026</time>
+  </article>
+</div>
+<button class="add" onclick="openNew()">+</button>
+<div class="sheet" id="sheet">
+  <h2>New note</h2>
+  <input id="title" placeholder="Title">
+  <textarea id="body" placeholder="Write your note"></textarea>
+  <div class="row">
+    <button class="cancel" onclick="closeNew()">Cancel</button>
+    <button class="save" onclick="addNote()">Save</button>
+  </div>
+</div>
+<script>
+/* The three notes above are the sample. Tap.load replaces them when the phone already has notes. */
+function read() {
+  try {
+    var text = Tap.load();
+    var data = text ? JSON.parse(text) : [];
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    return [];
+  }
+}
+function write(notes) {
+  Tap.save(JSON.stringify(notes));
+}
+function seed() {
+  return [
+    { title: "Project Ideas", body: "Research UI trends for mobile apps.\nExplore new animation libraries.", date: "04.12.2026" },
+    { title: "Shopping List", body: "Milk\nEggs\nBread\nCoffee beans", date: "04.12.2026" },
+    { title: "Meeting Notes", body: "Discuss Q4 roadmap.\nAssign task owners.\nSet next review date.", date: "04.12.2026" }
+  ];
+}
+function draw(notes) {
+  var list = document.getElementById("list");
+  list.innerHTML = "";
+  document.getElementById("count").textContent = notes.length + (notes.length === 1 ? " note" : " notes");
+  notes.forEach(function (note, index) {
+    var card = document.createElement("article");
+    card.className = "note";
+    var title = document.createElement("h2");
+    title.textContent = note.title || "Untitled";
+    var body = document.createElement("p");
+    body.textContent = note.body || "";
+    var time = document.createElement("time");
+    time.textContent = note.date || "";
+    var button = document.createElement("button");
+    button.textContent = "Delete";
+    button.onclick = function () {
+      notes.splice(index, 1);
+      write(notes);
+      draw(notes);
+    };
+    card.appendChild(title);
+    card.appendChild(body);
+    card.appendChild(time);
+    card.appendChild(button);
+    list.appendChild(card);
+  });
+}
+function openNew() {
+  document.getElementById("title").value = "";
+  document.getElementById("body").value = "";
+  document.getElementById("sheet").className = "sheet on";
+}
+function closeNew() {
+  document.getElementById("sheet").className = "sheet";
+}
+function addNote() {
+  var title = document.getElementById("title").value.trim();
+  var body = document.getElementById("body").value.trim();
+  if (!title && !body) return;
+  var notes = read();
+  notes.unshift({ title: title || "Untitled", body: body, date: new Date().toLocaleDateString() });
+  write(notes);
+  draw(notes);
+  closeNew();
+}
+var notes = read();
+if (!notes.length) {
+  notes = seed();
+  write(notes);
+}
+draw(notes);
+</script>
+</body>
+</html>

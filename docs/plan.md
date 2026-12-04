@@ -40,7 +40,7 @@ Success is that icon, that update, and that second icon. No model has been calle
 Only after step 0 is on a real phone.
 
 1. Read a request from a text file. The samples are a list, notes, and a counter. They contain no personal text.
-2. Send it to OpenRouter with the contract: one page (markup, style, and script together), storage only through the two calls, no network, or a reply of "cannot build" and a reason. At most one round of three questions. Each question has a default.
+2. Send it to OpenRouter with the contract and the phone facts: maker, model, Android version, API level, and screen size. The contract is one page (markup, style, and script together) fitted to that screen, storage only through the two calls, no network, or a reply of "cannot build" and a reason. At most one round of three questions. Each question has a default. A request with no phone facts is rejected before the call.
 3. Reject a reply that is not that page and not "cannot build". Reject a reply over the size limit. The PC chooses the file name. The reply contains no paths.
 4. Load check: open the page on the PC with the two storage calls replaced by stand-ins. Fail on any uncaught error. Send that error back to the model at most twice. The third failure is shown to the person and stops. It is not known whether a headless browser is installed here. Until one is, a person opens the page in a desktop browser. The shell still shows a page error as a line of text, so a failure on the phone can be read and sent back.
 5. The accepted page goes through the step 0 build.
@@ -49,13 +49,17 @@ Success, seen on the phone: an icon with the app's own name; the app opens to th
 
 Use one model id. Do not add a router, and do not add a second model, until ten real orders are written down. No id is named here. None was measured. When one is chosen, pin a stable id, not a dated snapshot that OpenRouter will retire. Store the id that actually answered on the order, because an id that moves would change the page with no change on the PC. Also store whatever the response reports about tokens and cost. Which fields carry those was not checked.
 
-## Phase 2 — the order page
+## Phase 2 — the order app
 
-A page the PC serves, opened in the phone's browser. Not a new Android app, and not a screen inside LocAI.
+The order app is the first thing the person uses. It is a normal Android app we write, installed once. It is not a screen inside LocAI, and it is not a page in the browser.
 
-The page needs a place to type the description, the questions and a way to answer or skip them, a short design to accept before the build, the states `drafting`, `waiting`, `building`, `ready`, and `failed`, and a download link. Dictation is whatever the phone keyboard already offers. There is no "install unknown apps" grant, no network-security config, and no installer code.
+It reads the phone with the system APIs: `Build.MANUFACTURER`, `Build.MODEL`, the Android version, `SDK_INT`, and the current screen width, height, and density. Those values go out with the description. The person does not type them.
 
-A native client waits until the household feels the lack of three things: a token that is not behind a sign-in page, an install grant that belongs to one small app rather than the browser, and a notification when the build is ready. That client would use `REQUEST_INSTALL_PACKAGES` and the package-install session API. The person still confirms the dialog. We do not declare the permission that would let it update without a prompt.
+The screen is the dark one in `mockups/6-temnyy.jpg`. A microphone button uses the phone's speech recognizer and writes the result into the description field. The person can change the text before it is sent. The order app needs the microphone permission for that button. Generated apps do not get it unless a later order truly needs a microphone.
+
+It needs a place to type or dictate the description, then a few design examples of the app being ordered. The person picks one and can ask for more examples based on that pick. A short confirmation of the chosen design comes before the build. The states are `drafting`, `waiting`, `building`, `ready`, and `failed`. When the APK is ready it downloads the file and opens the system installer. The person still confirms. We do not declare the permission that would let it update without a prompt.
+
+Install uses `REQUEST_INSTALL_PACKAGES` and the package-install session API. The person grants "install unknown apps" to this one app. The token stays in the app.
 
 From a high `targetSdk`, cleartext HTTP is blocked unless a network security config allows it for a named domain. That config does not document an address range, so "the house" cannot be written as a range. The PC would need one fixed name or address, and whether an address works inside `<domain>` has to be tried on a phone. Do not open cleartext for every destination. The generated app does not get this exception.
 
@@ -63,7 +67,7 @@ app-on-tap stays its own process, its own port, and its own token. It is not mix
 
 ## Phase 3 — updates
 
-Each generated app has a record on the PC. A change request loads that record. OpenRouter receives the new instruction, the spec, the current page, and the shape of the stored document. It does not receive the keystore, `.env`, or unrelated projects.
+Each generated app has a record on the PC. The record includes the phone facts from the order. A change request loads that record and sends the phone facts again from the phone that is asking, so a later order still matches the phone in hand. OpenRouter receives the new instruction, the spec, the current page, the shape of the stored document, and those phone facts. It does not receive the keystore, `.env`, or unrelated projects.
 
 The next APK uses the same package name and the house key, with `versionCode` increased by one. The PC loads the new page against the previous example document before it builds. The shell copies the data file aside the first time a new version starts. A bad update is undone by building an older page again under a higher `versionCode`, so every version's page is kept.
 
@@ -156,7 +160,7 @@ These facts are already true. A plan that needs a different machine is the wrong
 
 - Windows PC. Ryzen 9 9950X3D, 96 GB RAM, RTX 5070 Ti with 16 GB.
 - The local model stays loaded on the GPU. Gradle runs on the CPU. Memory is enough for both.
-- Android Studio is installed. The JDK to use is `C:\Program Files\Android\Android Studio\jbr`. The version inside that folder is not written down yet. Step 0 reads it.
+- Android Studio is installed. The JDK in `C:\Program Files\Android\Android Studio\jbr` is OpenJDK 21.0.9. The shell builds with Gradle 8.10.2 and Android Gradle Plugin 8.7.2. The first build, including the Gradle download, took 83 seconds.
 - Android SDK: `%LOCALAPPDATA%\Android\Sdk`. Platforms present: 34, 36, 36.1. Build-tools present: 34.0.0, 35.0.0, 36.0.0, 36.1.0.
 - `adb` is for a cable. The product path is a download over Wi-Fi. If a debug build is kept so the page can be inspected on that cable, its signing still points at the house key. An update compares the certificate, not the name of the build type.
 - `java` is not on `PATH`.
@@ -166,6 +170,10 @@ These facts are already true. A plan that needs a different machine is the wrong
 ## How the strong model is called
 
 - The PC calls OpenRouter. The phone never does.
+- The call includes the description and the phone block: maker, model, Android version, API level, screen width, screen height, density. The page must fit that screen. The model is told the API level so it does not use a behavior this phone does not have.
+- The account limit is $10 for now. One call at a time. Write down the cost the response reports. Do not compare several models on one order.
+- The model id is `anthropic/claude-sonnet-5.5`. Checked on the OpenRouter model list on 4 December 2026: $2 per million input tokens, $10 per million output tokens. It is a stable id, not a dated snapshot and not a `latest` alias. Three HTML pages are about 10–20 thousand output tokens, so one order is about $0.15–$0.40. The call caps the answer at 20 thousand tokens. A flagship such as Claude Fable 5.2 ($8 / $40) would still be under $3 for the same pages, and is the step up if this one draws a weak screen.
+- Multi-model is a later split, not a router. Noted 4 December 2026, not built. The screen the person picks is the only step that needs the strong model. "More like this" can stay on that same model, because it is the same kind of page. A broken quote or a broken script line is fixed on the PC without a call. Personal-data hints stay on the local model. The build does not call a model at all. Do not send one order through two paid models until a Sonnet screen has been accepted or rejected.
 - One page slot. No paths in the reply.
 - The reply is a short design plus the page, or "cannot build" and a reason.
 - On a load-check error, send the error and the page again. Stop after two repairs. Do not send a Gradle log. This shell has almost nothing for a compile repair to do.
@@ -179,6 +187,7 @@ The local model is the wrong tool for this section. Its context is 16384 tokens,
 Checks, not prompt lines. A model that ignores the prompt still fails the check.
 
 - The reply is one page, or "cannot build". No other slots.
+- A page whose CSS width is the phone's hardware pixel width is rejected. On this phone that width is 1440, and the CSS width is about 411. That page is huge and clipped. The prompt is not the check.
 - A fixed size limit on the reply and on the page. The number is chosen when the first real replies are seen, not before.
 - The PC writes the package name, the label, the version, and the icon.
 - The built APK has an empty permission list.
@@ -207,13 +216,13 @@ Checks, not prompt lines. A model that ignores the prompt still fails the check.
 These were the ten open questions. The answers are decisions. The sections above hold the detail.
 
 1. Option A is the first shell. Option B is not small enough to start with, and the move to it is not scheduled.
-2. The service stays separate from LocAI. The first client is a page in the browser. A native app waits.
+2. The service stays separate from LocAI. The client is the Android order app. Changed on 4 December 2026: a browser page is not shipped.
 3. The first version has no spec language. The stock apps are hand-written pages.
 4. While a browser downloads the APK, the URL is unguessable. A native client sends the bearer token.
 5. Target SDK 34 for the first build.
 6. The house key signs the first APK that is installed. There is no debug-key stage.
 7. One keystore for the house. Separate keys would sit in one directory and would leak together and be lost together.
-8. No model id until the three samples have been run. The default will be the cheapest id that passes all three on the first reply. No router in the first version.
+8. The model is `anthropic/claude-sonnet-5.5`. One call at a time, under the $10 limit, with the answer capped at 20 thousand tokens. No router.
 9. The local model keeps the personal-data hint, with fixed patterns first. It does not tighten edits yet. Offline is three buttons and no model.
 10. A current phone can install an APK the person downloads, and the person confirms. Cleartext defaults matter for a later native client, not for the browser. Play Protect may intervene. Maker blocks, the browser's warning on an HTTP download, a VPN, a Wi-Fi that isolates devices, the Windows firewall, and a sleeping PC were not checked. Step 0 is where those show up.
 
@@ -221,10 +230,9 @@ These were the ten open questions. The answers are decisions. The sections above
 
 Do not invent these. Step 0, the first model runs, and the phone test are where they get written down.
 
-- The JDK version inside Android Studio's `jbr`, and the wrapper and plugin versions that fit it.
 - Whether a headless browser is installed.
 - Whether the Windows firewall allows the new port.
-- The Android version and maker of each phone.
+- One phone is known: Samsung SM-S928B, Android 17, API 37. `minSdk` 24 installs on it. Any other phone in the house is still unwritten.
 - What Play Protect shows on a first install, and what the browser shows for an APK fetched over HTTP.
 - Whether the test page stays offline: no remote image, no remote script, no browser opened by a link.
 - Whether a network-security `<domain>` accepts an IP address. Native client only.

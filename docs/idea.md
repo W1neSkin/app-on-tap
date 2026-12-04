@@ -16,7 +16,7 @@ This is for one household. The phone and the PC sit on the same Wi-Fi. It is not
 
 ## What done looks like
 
-The person types a request such as "a shopping list with checkboxes and a total". A few minutes later the phone offers an install. After one confirmation, the new app is on the launcher.
+The person types a request such as "a shopping list with checkboxes and a total". The order app adds the phone it is running on: maker, model, Android version, and screen size. A few minutes later the phone offers an install. After one confirmation, the new app is on the launcher. Its screen fits that phone.
 
 The app's data stays on the phone, in one JSON file the shell owns. The page does not pick its own storage keys. A later sentence, "add a price on each row", builds an update of that same app. The update keeps the package name and the house signing key, raises `versionCode`, and still shows the old rows. New fields on old rows are empty until the person fills them.
 
@@ -38,15 +38,15 @@ A timer that rings while the phone is locked is not a first sample. It needs a n
 - An app that needs a new library, a new permission, or a model-written Gradle file
 - An app whose page chooses the package name, the icon, or where data is stored
 
-The generated app has no network access of its own. The phone's browser, which takes the order, does use the home network. The app that gets installed does not.
+The generated app has no network access of its own. The order app on the phone does use the home network. The app that gets installed does not.
 
 ## Actors
 
-**Phone.** For the first version, the phone's browser opens a page the PC serves. That page takes the description, shows questions and a short design, and offers the APK download. A separate Android client comes later, and only if the household wants three things the browser does not give: the "install unknown apps" grant on one small app, a token that is not behind a sign-in page, and a notification when the build is ready. Neither form calls OpenRouter. Neither holds the signing key.
+**Phone.** One app, written by us, stays on the phone. The screen is dark, as in `mockups/6-temnyy.jpg`: near-black background, one blue button, the phone shown as a short chip. The person describes the app by typing or by the microphone button. Speech becomes text in the same field, and the person can edit it before sending. With every order the app sends the phone it is installed on: maker, model, Android version, API level, and screen width, height, and density. The order app shows the questions, the short design, and the build. It downloads the APK and opens the system install dialog. It does not call OpenRouter. It does not hold the signing key. There is no browser step in front of this.
 
 **Home PC.** Holds the OpenRouter key and the house signing key. Calls the strong model. Checks the returned page. Derives the package name, label, version, and icon. Runs Gradle. Signs the APK. Serves the APK on an unguessable home-network URL.
 
-**OpenRouter model.** Owns the conversation about the app. It may ask one round of up to three questions. Each question has a default, used if the person skips it. It then writes one page, or it replies "cannot build" with a reason. One model does this for the first version. A second, more expensive model waits until ten real orders have been recorded.
+**OpenRouter model.** Owns the conversation about the app. It receives the description and the phone facts, and it fits the screen to that phone. It may ask one round of up to three questions. Each question has a default, used if the person skips it. It then writes one page, or it replies "cannot build" with a reason. One model does this for the first version. A second, more expensive model waits until ten real orders have been recorded.
 
 **Local model.** Already running in the house as [home-llm](https://github.com/W1neSkin/home-llm), alias `home-qwen`. It is a Qwen-class model around 27B parameters, quantized at Q3, with a context of 16384 tokens. The weights in use are an abliterated variant, so it will not reliably refuse an unsafe request. Refusal is a reply the strong model can give. The guarantee is the shell: a fixed manifest, no extra permissions, no network.
 
@@ -91,7 +91,11 @@ Chosen in conversation, then adjusted where the 16 November 2026 review showed t
 - The PC assigns `applicationId` (`tap.home.<slug>`), the label, the icon, and `versionCode`.
 - An update keeps that `applicationId` and the house key, and raises `versionCode`. Old rows survive.
 - One house keystore signs every generated app. It is created before the first install. It is not the debug keystore.
-- The first client is a page in the phone's browser. A native client waits.
+- The only client is the Android order app on the phone. A browser page is not a step we ship.
+- The order app is dark. It does not put the new order and the existing apps on one screen. Bottom tabs switch those views. Icons carry the navigation. Voice input is a microphone button, and the recognized text lands in the description field.
+- During an order, the model shows a few design examples of the app being made. The person picks one and can discuss it. Further examples are variations of that pick. The build starts only after one example is accepted.
+- Each order is its own app, with its own screen, fitted to the phone that sent the order. A hand-written list was a build test on 4 December 2026 and is not kept on the phone. It is not the shape of later apps.
+- Every order sends maker, model, Android version, API level, and screen size. The model call includes those facts. An order without them is rejected.
 - The service is for this household, on the home Wi-Fi, while the PC is on.
 - The first samples are a list, notes, and a counter. A ringing timer is a later product decision.
 

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>List</title>
+  <style>
+    /* One column. Nothing wider than the phone, and the field stays reachable. */
+    html, body { margin: 0; overflow-x: hidden; background: #fff; color: #111; }
+    main { padding: 16px; font-family: sans-serif; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+    form { display: flex; gap: 8px; }
+    input[type="text"] { flex: 1; min-width: 0; font-size: 16px; padding: 12px; }
+    button { font-size: 16px; padding: 12px; }
+    ul { list-style: none; margin: 16px 0 0; padding: 0; }
+    li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; word-break: break-word; }
+    input[type="checkbox"] { width: 28px; height: 28px; flex: none; }
+    #error { color: #b00020; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>List</h1>
+    <form id="add">
+      <input id="text" type="text" maxlength="200" autocomplete="off" placeholder="Add a row">
+      <button type="submit">Add</button>
+    </form>
+    <p id="error" hidden></p>
+    <ul id="rows"></ul>
+  </main>
+  <script>
+    // Storage is Tap.load and Tap.save. The page does not use localStorage.
+    // Unknown fields are kept, so a later page can add a price without losing rows.
+    var doc = null;
+
+    function fail(message) {
+      var line = document.getElementById("error");
+      line.hidden = false;
+      line.textContent = message;
+      console.error(message);
+    }
+
+    function normalize(raw) {
+      var row = {};
+      if (raw && typeof raw === "object") {
+        Object.keys(raw).forEach(function (key) { row[key] = raw[key]; });
+      }
+      if (typeof row.text !== "string") row.text = "";
+      if (typeof row.done !== "boolean") row.done = false;
+      return row;
+    }
+
+    function loadDoc() {
+      if (!window.Tap || typeof window.Tap.load !== "function") {
+        fail("storage is missing");
+        return;
+      }
+      var parsed;
+      try {
+        parsed = JSON.parse(window.Tap.load());
+      } catch (error) {
+        fail("stored document is not json");
+        return;
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        fail("stored document is not an object");
+        return;
+      }
+      if (!Array.isArray(parsed.rows)) parsed.rows = [];
+      parsed.rows = parsed.rows.map(normalize);
+      if (typeof parsed.version !== "number") parsed.version = 1;
+      doc = parsed;
+    }
+
+    function save() {
+      if (!doc) return;
+      window.Tap.save(JSON.stringify(doc));
+    }
+
+    function render() {
+      var list = document.getElementById("rows");
+      list.textContent = "";
+      if (!doc) return;
+      doc.rows.forEach(function (row, index) {
+        var item = document.createElement("li");
+        var box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = row.done === true;
+        box.addEventListener("change", function () {
+          doc.rows[index].done = box.checked;
+          save();
+        });
+        var span = document.createElement("span");
+        span.textContent = row.text;
+        item.appendChild(box);
+        item.appendChild(span);
+        list.appendChild(item);
+      });
+    }
+
+    var form = document.getElementById("add");
+    var input = document.getElementById("text");
+    input.addEventListener("focus", function () {
+      input.scrollIntoView({ block: "center" });
+    });
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!doc) return;
+      var text = input.value.trim();
+      if (!text) return;
+      doc.rows.push({ text: text, done: false });
+      input.value = "";
+      save();
+      render();
+    });
+
+    loadDoc();
+    render();
+  </script>
+</body>
+</html>

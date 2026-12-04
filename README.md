@@ -1,33 +1,72 @@
 # app-on-tap
 
-A home service that makes an Android app when someone asks for one. "On tap" means it is prepared when ordered. A tap is also what the person does on the phone.
+A household that can order a small Android app the way you order a coffee.
 
-The person describes the app in the phone's browser. A strong model on OpenRouter asks one short round of questions, designs one screen, and writes one page. This computer checks the page, builds an APK, signs it with the house key, and hands it back. The local model from [home-llm](https://github.com/W1neSkin/home-llm) does not design the app and does not write the page.
+You describe it on your own phone. The computer in the house asks a model for three looks of *that* app, you pick one, and a signed app appears on the launcher. It does not go to a store. It does not phone home. The notes you type into it stay on the phone.
 
-## Order
+"On tap" means the app is made when you ask. A tap is also what you do next.
 
-1. The phone, on the home Wi-Fi, opens a page this computer serves and sends the description.
-2. Before real personal notes are used, the person confirms the exact text that will leave the house. Fixed patterns mark phone numbers, e-mail addresses, and long digit runs. The local model only hints at names and street addresses.
-3. The text goes to OpenRouter. That model may ask up to three questions, then returns one page, or it says it cannot build the request.
-4. This computer accepts that one page and nothing else. It chooses the package name, the label, the icon, and the version. Gradle, the manifest, and the permission list stay ours. The page stores data only through two calls the shell provides. The first version has no permissions and no network access inside the generated app.
-5. Gradle builds the APK and the house key signs it. A later build of the same app keeps the same `applicationId`, raises `versionCode`, and installs over the old one. Old rows are still there.
-6. The phone downloads the APK from an unguessable URL and opens the system install dialog. The person taps Install. Updates ask for the same confirmation.
+## What it looks like
 
-## Offline
+The order app is **App Builder**. Two tabs: the apps already made, and a new description.
 
-If OpenRouter is down, the order page offers three plain apps that were written by hand: a list, notes, and a counter. The phone shows that this is the plain version. The local model does not invent one.
+The list is a row. Cards put a larger piece of the first screen on top. Anything not installed is marked, and can be put back from the copy the computer kept.
 
-## Out of scope
+![Apps as a list](docs/screenshots/list.png)
 
-An app store, someone else's accounts, payments, covert tracking, SMS, contacts, the camera, and the microphone. A timer that rings while the phone is locked is also out of the first version, because it needs a notification permission. The model does not edit build files, does not add dependencies, and does not choose where data is stored.
+![Apps as cards](docs/screenshots/cards.png)
 
-The OpenRouter key, the house signing key, and `.env` never go to the phone. A copy of the house key is kept off this computer before the first install.
+A generated app is its own icon. This one is a dark notepad the house ordered. The three notes on the first screen are sample text from the model, not anyone's real list.
 
-## Documents
+![A generated notepad](docs/screenshots/notepad.png)
 
-These are the proposal. Nothing in them is built yet.
+## One order
 
-- [Idea](docs/idea.md) — what the service is, who it is for, and which choices are already made.
-- [Plan](docs/plan.md) — step 0, the phases, and what is still unknown.
-- [Review brief](docs/review-brief.md) — how the proposal was reviewed. Written so several reviews can be compared.
-- [Review](docs/review-claude.md) — the review the current idea and plan were revised from.
+1. On the phone, on the home Wi-Fi, you describe the app. The phone adds its own facts: maker, model, Android version, and the screen size in CSS pixels. You do not type those.
+2. The computer calls [OpenRouter](https://openrouter.ai) once. The model is Claude Sonnet. It returns three HTML pages for that request, plus short launcher names in the language you used.
+3. You swipe between the looks, inside a phone frame. A heart marks the one you like. The field under it is "What should change?" — another round of three looks, still of this app. The name and the icon color can be changed before the build.
+4. Build does not call the model. The computer checks the page, signs an APK with the house key, and the phone opens the system install dialog.
+5. Later you can keep working on that same app. Continue sends a change, you pick a new look, and the next build keeps the package name and raises the version. Delete removes the computer's copy. The icon already on the phone stays until you remove it there.
+
+While the computer is drawing looks, one screen becomes three. While it is building, an arrow drops into the phone. If the build fails, that picture stops and the looks come back with a sentence, not a raw log.
+
+## What a generated app is
+
+One WebView. One page. One JSON file, through `Tap.load` and `Tap.save`. No permissions. No network. The page cannot open a link or load a remote image. The shell refuses anything that is not its own origin.
+
+The model does not touch Gradle, the manifest, or the package name. A page that uses the hardware pixel width as a CSS width is rejected: on this phone that mistake makes the whole screen look huge and cropped.
+
+## The two machines
+
+| | Phone | Computer |
+| --- | --- | --- |
+| Holds | App Builder, and the apps it installed | The OpenRouter key, the signing key, the pages |
+| Talks to | The computer, over the home Wi-Fi | OpenRouter, then the phone |
+| Cable | Not required. Unplugging USB does not stop an order | Serves on port 8770 |
+
+The cable is only for installing App Builder itself from this repo. After that, orders travel on the Wi-Fi.
+
+## Run it
+
+Secrets stay in `.env`, which git ignores: `OPENROUTER_API_KEY`, `HOUSE_KEY_PASSWORD`, `ORDER_TOKEN`. Copy the keystore and that password off the computer before the first install. A lost key means Android will not accept an update.
+
+```
+powershell -File scripts\order-server.ps1
+powershell -File scripts\build-order-app.ps1
+```
+
+The server listens on `0.0.0.0:8770`. One order at a time. The order app is `tap.home.order`. A generated app is `tap.home.<slug>`.
+
+A single page, with no model call:
+
+```
+powershell -File scripts\build-app.ps1 -OrderFile orders\list.properties
+```
+
+## Not this
+
+A public app store, accounts, payments, cameras, contacts, SMS, or a page that picks its own permissions. The first apps do not post notifications. Data typed into a generated app is not sent to the computer or to the model.
+
+## Earlier notes
+
+[Idea](docs/idea.md) and [plan](docs/plan.md) are the proposal this was built from. The review that changed them is [review-claude.md](docs/review-claude.md). Where they disagree with this page, the running code wins.

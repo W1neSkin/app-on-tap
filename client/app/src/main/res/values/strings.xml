@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">App Builder</string>
+    <string name="hint">Describe it</string>
+    <string name="send">Send</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_new">New</string>
+    <string name="tab_mic">Voice</string>
+    <string name="empty">Nothing yet</string>
+</resources>
