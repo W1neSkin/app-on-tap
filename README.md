@@ -1,10 +1,15 @@
 # app-on-tap
 
-A household that can order a small Android app the way you order a coffee.
+One household. One computer. A small Android app, made when you ask for it.
 
-You describe it on your own phone. The computer in the house asks a model for three looks of *that* app, you pick one, and a signed app appears on the launcher. It does not go to a store. The notes you type into it stay on the phone.
+You describe it on your phone. The computer asks a model for three looks of *that* app, you pick one, and a signed icon appears on the launcher. The finished app does not go to a store and does not use the network. What you type into it stays on the phone. The phone never holds the signing key and never calls the model.
 
-"On tap" means the app is made when you ask. A tap is also what you do next.
+"On tap" means the app is prepared when ordered. A tap is also what you do next.
+
+Two different jobs:
+
+- **A new app** is a choice. You swipe through three looks, mark one, and can ask for three more of the same app.
+- **A change** is a fix. Continue opens the screen you already shipped. You write what is wrong. The computer edits that one design and updates the same package. It does not draw three new looks.
 
 ## What it looks like
 
@@ -24,7 +29,7 @@ The notepad above is one the house ordered. The notes on its first screen are sa
 2. The computer calls [OpenRouter](https://openrouter.ai) once. The model is Claude Sonnet. It returns three HTML pages for that request, plus short launcher names in the language you used.
 3. You swipe between the looks, inside a phone frame. A heart marks the one you like. The field under it is "What should change?" and asks for three more looks of this same app. The name and the icon color can be changed before the build.
 4. Build does not call the model. The computer checks the page, signs an APK with the house key, and the phone opens the system install dialog.
-5. Later, Continue opens that app's current screen. You write what is wrong. The computer changes that one design and builds an update of the same package. It does not draw three new looks. Delete removes the computer's copy. Share sends the APK through the phone's share sheet.
+5. Continue, Delete, and Share sit on each app in the list. Continue is the fix described above. Delete removes the computer's copy and leaves the icon on the phone until you remove it there. Share sends the APK through the phone's share sheet. The person who receives it installs it like any other file. An update from this house replaces their copy only if it was signed with the same key.
 
 While looks are being drawn, one screen becomes three. While an existing app is being fixed, an arrow drops into the phone and the line says "Fixing the app". A failed build stops that picture and says what happened in one sentence.
 
